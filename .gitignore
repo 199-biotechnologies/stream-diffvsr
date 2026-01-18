@@ -1,0 +1,7 @@
+/input/*
+/output/*
+/pipeline/*
+/scheduler/*
+/util/*
+/temporal_autoencoder/*
+.DS_Store
