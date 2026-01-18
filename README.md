@@ -108,14 +108,42 @@ The model expects input organized as subdirectories containing sequential PNG fr
 ```
 YOUR_INPUT_PATH/
 ├── video1/
-│   ├── frame_0001.png
-│   ├── frame_0002.png
+│   ├── frame_00001.png
+│   ├── frame_00002.png
 │   └── ...
 ├── video2/
-│   ├── frame_0001.png
-│   ├── frame_0002.png
+│   ├── frame_00001.png
+│   ├── frame_00002.png
 │   └── ...
 ```
+
+#### Converting an MP4 to the Required Format
+
+Use `ffmpeg` to extract frames from an MP4 into a numbered PNG sequence:
+
+```
+mkdir -p YOUR_INPUT_PATH/video1
+ffmpeg -i input.mp4 -vsync 0 YOUR_INPUT_PATH/video1/frame_%05d.png
+```
+
+This produces sequentially numbered PNG frames (`frame_00001.png`, `frame_00002.png`, …) suitable for direct use by the model.
+
+#### Supported Input Formats for Conversion
+
+`ffmpeg` can extract frame sequences from virtually any common video format. Supported inputs include, but are not limited to:
+
+- **Containers**: `mp4`, `mov`, `mkv`, `avi`, `webm`, `flv`, `mpeg`, `mpg`
+- **Video codecs**: H.264 / AVC, H.265 / HEVC, VP8, VP9, AV1, MPEG-2, MPEG-4, ProRes
+- **Image sequences**: existing frame sequences (e.g. PNG, JPG) can be re-numbered or re-encoded
+- **GIFs**: animated GIFs can be converted into PNG frames
+
+If `ffmpeg` can decode the video, it can be converted into a PNG frame sequence using the same command pattern. To verify support for a specific file, run:
+
+```
+ffmpeg -i input_file
+```
+
+If the file is recognized, it can be converted into the required format.
 
 ### TensorRT Acceleration (NVIDIA Only)
 
