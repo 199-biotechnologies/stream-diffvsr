@@ -189,10 +189,32 @@ def main():
             continue
 
         chunk_size = args.chunk_size if args.chunk_size and args.chunk_size > 0 else len(frame_names)
-        num_chunks = (len(frame_names) + chunk_size - 1) // chunk_size
+        frame_count = len(frame_names)
+        overlap = 1 if chunk_size > 1 and chunk_size < frame_count else 0
+        stride = max(1, chunk_size - overlap)
+
+        chunk_starts = []
+        next_save_index = 0
+        start_idx = 0
+        while start_idx < frame_count:
+            chunk_end = min(start_idx + chunk_size, frame_count)
+            save_start = max(start_idx, next_save_index)
+            if save_start >= chunk_end:
+                break
+            chunk_starts.append(start_idx)
+            next_save_index = chunk_end
+            start_idx += stride
+
+        num_chunks = len(chunk_starts)
         use_chunking = num_chunks > 1
 
-        chunk_label = f" in chunks of {chunk_size}" if use_chunking else ""
+        if use_chunking:
+            if overlap > 0:
+                chunk_label = f" in chunks of {chunk_size} (overlap {overlap})"
+            else:
+                chunk_label = f" in chunks of {chunk_size}"
+        else:
+            chunk_label = ""
         print(f"\nProcessing {seq} ({len(frame_names)} frames){chunk_label}...")
 
         seq_elapsed = 0.0
@@ -200,8 +222,14 @@ def main():
         target_path = os.path.join(args.out_path, seq_path_obj.parent.name, seq_path_obj.name)
         os.makedirs(target_path, exist_ok=True)
 
-        for chunk_index, start_idx in enumerate(range(0, len(frame_names), chunk_size), start=1):
-            chunk_names = frame_names[start_idx:start_idx + chunk_size]
+        next_save_index = 0
+        for chunk_index, start_idx in enumerate(chunk_starts, start=1):
+            chunk_end = min(start_idx + chunk_size, len(frame_names))
+            save_start = max(start_idx, next_save_index)
+            if save_start >= chunk_end:
+                break
+            chunk_names = frame_names[start_idx:chunk_end]
+            skip_count = save_start - start_idx
             frames = []
             for frame_name in chunk_names:
                 frame_path = os.path.join(seq_path, frame_name)
@@ -225,16 +253,40 @@ def main():
             frames_hr = output.images
             frames_to_save = [frame[0] for frame in frames_hr]
 
+            blended = 0
+            if skip_count > 0:
+                for idx in range(skip_count):
+                    name = chunk_names[idx]
+                    new_frame = frames_to_save[idx]
+                    target_file = os.path.join(target_path, name)
+                    if os.path.exists(target_file):
+                        with Image.open(target_file) as existing:
+                            blended_frame = Image.blend(
+                                existing.convert("RGB"),
+                                new_frame.convert("RGB"),
+                                alpha=0.5,
+                            )
+                        blended_frame.save(target_file)
+                    else:
+                        new_frame.save(target_file)
+                    blended += 1
+                frames_to_save = frames_to_save[skip_count:]
+                chunk_names = chunk_names[skip_count:]
+
             for frame, name in zip(frames_to_save, chunk_names):
                 frame.save(os.path.join(target_path, name))
 
             fps = len(frames) / elapsed if elapsed > 0 else 0.0
             if use_chunking:
-                print(f"  Chunk {chunk_index}/{num_chunks}: {len(frames)} frames | {elapsed:.2f}s | FPS: {fps:.2f}")
+                if overlap > 0:
+                    print(f"  Chunk {chunk_index}/{num_chunks}: {len(frames)} frames ({len(frames_to_save)} saved, {blended} blended) | {elapsed:.2f}s | FPS: {fps:.2f}")
+                else:
+                    print(f"  Chunk {chunk_index}/{num_chunks}: {len(frames)} frames | {elapsed:.2f}s | FPS: {fps:.2f}")
 
             del frames
             del frames_to_save
             clear_memory(device)
+            next_save_index = chunk_end
 
         total_frames += len(frame_names)
         total_time += seq_elapsed
