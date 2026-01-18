@@ -705,10 +705,20 @@ class StreamDiffVSRPipeline(
     def compute_flows(self, of_model, images, rescale_factor=1):
         print('Computing forward flows...')
         forward_flows = []
+        if rescale_factor is None or rescale_factor < 1:
+            rescale_factor = 1
         for i in range(1, len(images)):
             prev_image = images[i - 1]
             cur_image = images[i]
-            fflow = of.get_flow(of_model, cur_image, prev_image, rescale_factor=rescale_factor)
+            if rescale_factor > 1:
+                prev_image = F.interpolate(prev_image, scale_factor=1 / rescale_factor, mode='bilinear', align_corners=False)
+                cur_image = F.interpolate(cur_image, scale_factor=1 / rescale_factor, mode='bilinear', align_corners=False)
+            fflow = of.get_flow(of_model, cur_image, prev_image, rescale_factor=1)
+            if rescale_factor > 1:
+                fflow = fflow.permute(0, 3, 1, 2)
+                fflow = F.interpolate(fflow, scale_factor=rescale_factor, mode='bilinear', align_corners=False)
+                fflow = fflow * rescale_factor
+                fflow = fflow.permute(0, 2, 3, 1)
             forward_flows.append(fflow)
         return forward_flows
         

@@ -80,6 +80,8 @@ def parse_args():
     parser.add_argument("--image_height", type=int, default=720, help="Height of the output images. Needed for TensorRT.")
     parser.add_argument("--image_width", type=int, default=1280, help="Width of the output images. Needed for TensorRT.")
     parser.add_argument("--device", type=str, default='auto', choices=['auto', 'cuda', 'mps', 'cpu'], help="Device to use for inference.")
+    parser.add_argument("--chunk_size", type=int, default=0, help="Number of frames per chunk (0 disables chunking).")
+    parser.add_argument("--of_rescale_factor", type=int, default=0, help="Downscale factor for optical flow (0=auto).")
     return parser.parse_args()
 
 
@@ -92,10 +94,6 @@ def load_component(cls, weight_path, model_id, subfolder):
 def main():
     args = parse_args()
 
-    print("Run with arguments:")
-    for arg, value in vars(args).items():
-        print(f"  {arg}: {value}")
-
     set_seed(42)
 
     # Device selection
@@ -103,6 +101,18 @@ def main():
         device = get_device()
     else:
         device = torch.device(args.device)
+
+    if args.of_rescale_factor and args.of_rescale_factor > 0:
+        of_rescale_factor = args.of_rescale_factor
+    elif device.type == 'mps':
+        of_rescale_factor = 4
+    else:
+        of_rescale_factor = 1
+    args.of_rescale_factor = of_rescale_factor
+
+    print("Run with arguments:")
+    for arg, value in vars(args).items():
+        print(f"  {arg}: {value}")
 
     device_config = get_device_config(device)
     print(f"\nUsing device: {device}")
@@ -171,43 +181,67 @@ def main():
         for frame_name in frame_names:
             frame_path = os.path.join(seq_path, frame_name)
             if frame_path.lower().endswith(('.png', '.jpg', '.jpeg')):
-                frames.append(Image.open(frame_path))
+                with Image.open(frame_path) as im:
+                    frames.append(im.convert("RGB").copy())
 
         if not frames:
             print(f"No valid frames found in {seq_path}, skipping...")
             continue
 
-        print(f"\nProcessing {seq} ({len(frames)} frames)...")
-        start_time = time.time()
+        chunk_size = args.chunk_size if args.chunk_size and args.chunk_size > 0 else len(frame_names)
+        num_chunks = (len(frame_names) + chunk_size - 1) // chunk_size
+        use_chunking = num_chunks > 1
 
-        output = pipeline(
-            '', frames,
-            num_inference_steps=args.num_inference_steps,
-            guidance_scale=0,
-            of_model=of_model
-        )
+        chunk_label = f" in chunks of {chunk_size}" if use_chunking else ""
+        print(f"\nProcessing {seq} ({len(frame_names)} frames){chunk_label}...")
 
-        elapsed = time.time() - start_time
-        total_frames += len(frames)
-        total_time += elapsed
-
-        frames_hr = output.images
-        frames_to_save = [frame[0] for frame in frames_hr]
-
+        seq_elapsed = 0.0
         seq_path_obj = Path(seq_path)
         target_path = os.path.join(args.out_path, seq_path_obj.parent.name, seq_path_obj.name)
         os.makedirs(target_path, exist_ok=True)
 
-        for frame, name in zip(frames_to_save, frame_names):
-            frame.save(os.path.join(target_path, name))
+        for chunk_index, start_idx in enumerate(range(0, len(frame_names), chunk_size), start=1):
+            chunk_names = frame_names[start_idx:start_idx + chunk_size]
+            frames = []
+            for frame_name in chunk_names:
+                frame_path = os.path.join(seq_path, frame_name)
+                with Image.open(frame_path) as im:
+                    frames.append(im.convert("RGB").copy())
 
-        fps = len(frames) / elapsed
+            if not frames:
+                continue
+
+            start_time = time.time()
+            output = pipeline(
+                '', frames,
+                num_inference_steps=args.num_inference_steps,
+                guidance_scale=0,
+                of_model=of_model,
+                of_rescale_factor=of_rescale_factor
+            )
+            elapsed = time.time() - start_time
+            seq_elapsed += elapsed
+
+            frames_hr = output.images
+            frames_to_save = [frame[0] for frame in frames_hr]
+
+            for frame, name in zip(frames_to_save, chunk_names):
+                frame.save(os.path.join(target_path, name))
+
+            fps = len(frames) / elapsed if elapsed > 0 else 0.0
+            if use_chunking:
+                print(f"  Chunk {chunk_index}/{num_chunks}: {len(frames)} frames | {elapsed:.2f}s | FPS: {fps:.2f}")
+
+            del frames
+            del frames_to_save
+            clear_memory(device)
+
+        total_frames += len(frame_names)
+        total_time += seq_elapsed
+
+        seq_fps = len(frame_names) / seq_elapsed if seq_elapsed > 0 else 0.0
         print(f"Upscaled {seq} and saved to {target_path}.")
-        print(f"  Time: {elapsed:.2f}s | FPS: {fps:.2f} | Per frame: {elapsed/len(frames):.3f}s")
-
-        del frames
-        del frames_to_save
-        clear_memory(device)
+        print(f"  Time: {seq_elapsed:.2f}s | FPS: {seq_fps:.2f} | Per frame: {seq_elapsed/len(frame_names):.3f}s")
 
     if total_frames > 0:
         print(f"\n{'='*50}")
