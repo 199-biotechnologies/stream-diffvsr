@@ -1,142 +1,129 @@
-# Stream-DiffVSR: Low-Latency Streamable Video Super-Resolution via Auto-Regressive Diffusion
+<div align="center">
 
-**Original Authors:** Hau-Shiang Shiu, Chin-Yang Lin, Zhixiang Wang, Chi-Wei Hsiao, Po-Fan Yu, Yu-Chih Chen, Yu-Lun Liu
+# Stream-DiffVSR
 
-<a href='https://jamichss.github.io/stream-diffvsr-project-page/'><img src='https://img.shields.io/badge/Project-Page-Green'></a> &nbsp;
-<a href="https://huggingface.co/Jamichsu/Stream-DiffVSR"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model%20(v1)-blue"></a> &nbsp;
-<a href="https://arxiv.org/abs/2512.23709"><img src="https://img.shields.io/badge/arXiv-2510.12747-b31b1b.svg"></a>
+**Diffusion-based video super-resolution that runs on your Mac.**
 
----
+[![Star this repo](https://img.shields.io/github/stars/199-biotechnologies/stream-diffvsr?style=for-the-badge&logo=github&label=%E2%AD%90%20Star%20this%20repo&color=yellow)](https://github.com/199-biotechnologies/stream-diffvsr/stargazers)
+[![Follow @longevityboris](https://img.shields.io/badge/Follow_%40longevityboris-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/longevityboris)
 
-## Apple Silicon / Mac Optimization
+[![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.1+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-M1_M2_M3_M4-000000?style=for-the-badge&logo=apple&logoColor=white)](https://support.apple.com/en-us/116943)
+[![Hugging Face](https://img.shields.io/badge/HuggingFace-Model-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/Jamichsu/Stream-DiffVSR)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE)
 
-**This fork has been optimized for Apple Silicon (M1/M2/M3/M4) Macs using Metal Performance Shaders (MPS).**
+Stream-DiffVSR upscales low-resolution video frames using a diffusion model optimized for Apple Silicon. It runs on MPS (Metal Performance Shaders) with attention slicing and VAE chunking to fit within unified memory. Feed it 360p frames, get back 720p or higher. No NVIDIA GPU required.
 
-### What's Changed
+[Why This Exists](#why-this-exists) | [Before vs After](#before-vs-after) | [Install](#install) | [Quick Start](#quick-start) | [How It Works](#how-it-works) | [Features](#features) | [Performance](#performance) | [Contributing](#contributing) | [License](#license)
 
-| Component | Original | Mac-Optimized |
-|-----------|----------|---------------|
-| Device | CUDA only | Auto-detect (MPS/CUDA/CPU) |
-| Memory | xFormers | Attention slicing + VAE slicing |
-| Dependencies | NVIDIA CUDA stack | Minimal PyTorch MPS |
-| Platform | Linux + NVIDIA GPU | macOS + Apple Silicon |
-
-### Key Optimizations
-
-- **Automatic device detection** - Seamlessly uses MPS on Mac, CUDA on NVIDIA, or CPU as fallback
-- **Attention slicing** - Reduces memory usage by ~40% on unified memory
-- **VAE slicing** - Processes VAE in chunks for large images
-- **Device-agnostic code** - All hardcoded CUDA references removed
-- **Streamlined dependencies** - Removed 50+ NVIDIA-specific packages
+</div>
 
 ---
 
-## Abstract
+## Why This Exists
 
-Diffusion-based video super-resolution (VSR) methods achieve strong perceptual quality but remain impractical for latency-sensitive settings due to reliance on future frames and expensive multi-step denoising. We propose Stream-DiffVSR, a causally conditioned diffusion framework for efficient online VSR. Operating strictly on past frames, it combines a four-step distilled denoiser for fast inference, an Auto-regressive Temporal Guidance (ARTG) module injecting motion-aligned cues during latent denoising, and a lightweight temporal-aware decoder with a Temporal Processor Module (TPM) enhancing detail and temporal coherence.
+The original [Stream-DiffVSR](https://github.com/jamichss/Stream-DiffVSR) paper introduced a strong approach to video super-resolution using auto-regressive diffusion. But the code only ran on NVIDIA GPUs with CUDA. Every hardcoded device reference, every xFormers dependency, every CUDA-specific memory call made it impossible to run on a Mac.
 
-**Performance:**
-- RTX 4090 (CUDA): 0.328s per 720p frame
-- M1/M2/M3 (MPS): ~1-3s per 720p frame (depending on chip and RAM)
+This fork strips all of that out. It replaces CUDA-only code with device-agnostic PyTorch, adds MPS support through attention slicing and VAE slicing, and cuts 50+ NVIDIA-specific dependencies. The result: a video super-resolution pipeline that runs natively on any Apple Silicon Mac.
 
----
+## Before vs After
 
-## Installation
+| Input (Low Resolution) | Output (Super-Resolved) |
+|:---:|:---:|
+| 360p / 540p source frame | 720p / 1080p upscaled frame |
+| Blurry, compression artifacts visible | Sharp edges, recovered detail |
+| Blocky textures in motion | Temporally coherent across frames |
 
-### Mac / Apple Silicon (Recommended for this fork)
+The model upscales video frames by 4x while maintaining temporal consistency between frames. Unlike single-image upscalers, Stream-DiffVSR uses information from previous frames to produce stable, flicker-free results.
+
+## Install
+
+### Apple Silicon (Recommended)
 
 ```bash
 git clone https://github.com/199-biotechnologies/stream-diffvsr.git
 cd stream-diffvsr
 
-# Create virtual environment
 python3 -m venv venv
 source venv/bin/activate
 
-# Install Mac-optimized dependencies
 pip install -r requirements-mac.txt
 ```
 
-**Requirements:**
-- macOS 12.3+ (Monterey or later)
-- Python 3.9+
-- Apple Silicon Mac (M1/M2/M3/M4)
-- 16GB+ RAM recommended (8GB minimum)
+**Requirements:** macOS 12.3+, Python 3.9+, Apple Silicon (M1/M2/M3/M4), 16GB+ RAM recommended.
 
-### Linux / NVIDIA GPU (Original)
+### Linux / NVIDIA GPU
 
 ```bash
 git clone https://github.com/199-biotechnologies/stream-diffvsr.git
 cd stream-diffvsr
+
 conda env create -f requirements.yml
 conda activate stream-diffvsr
 ```
 
----
-
-## Usage
-
-### Basic Inference
+## Quick Start
 
 ```bash
 python inference.py \
     --model_id 'Jamichsu/Stream-DiffVSR' \
-    --out_path './output/' \
     --in_path './input/' \
+    --out_path './output/' \
     --num_inference_steps 4
 ```
 
-The script automatically detects and uses the best available device (MPS on Mac, CUDA on NVIDIA).
+The script auto-detects MPS on Mac, CUDA on NVIDIA, or falls back to CPU. Pretrained weights download automatically from [Hugging Face](https://huggingface.co/Jamichsu/Stream-DiffVSR).
 
-### Force Specific Device
+### Force a specific device
 
 ```bash
-# Force MPS (Apple Silicon)
 python inference.py --device mps --in_path ./input/ --out_path ./output/
-
-# Force CPU (slower, but works everywhere)
 python inference.py --device cpu --in_path ./input/ --out_path ./output/
-
-# Force CUDA (NVIDIA GPUs)
 python inference.py --device cuda --in_path ./input/ --out_path ./output/
 ```
 
-### Input Format
+### Input format
 
-The model expects input organized as subdirectories containing sequential PNG frames:
+Organize frames as sequential PNGs inside subdirectories:
 
 ```
-YOUR_INPUT_PATH/
-├── video1/
-│   ├── frame_0001.png
-│   ├── frame_0002.png
-│   └── ...
-├── video2/
-│   ├── frame_0001.png
-│   ├── frame_0002.png
-│   └── ...
+input/
+  video1/
+    frame_0001.png
+    frame_0002.png
+    ...
+  video2/
+    frame_0001.png
+    ...
 ```
 
-### TensorRT Acceleration (NVIDIA Only)
+## How It Works
 
-For additional acceleration on NVIDIA GPUs using TensorRT:
+Stream-DiffVSR operates as a causal diffusion model. It only looks at past frames, never future ones. This makes it suitable for streaming and real-time scenarios where you cannot buffer ahead.
 
-```bash
-python inference.py \
-    --model_id 'Jamichsu/Stream-DiffVSR' \
-    --out_path './output/' \
-    --in_path './input/' \
-    --num_inference_steps 4 \
-    --enable_tensorrt \
-    --image_height 720 \
-    --image_width 1280
-```
+The pipeline has three core components:
 
-**Note:** TensorRT is not available on Mac/MPS and will be automatically disabled.
+1. **4-step distilled denoiser** -- A diffusion model distilled down to 4 denoising steps (from the typical 20-50), cutting inference time dramatically.
+2. **Auto-regressive Temporal Guidance (ARTG)** -- Injects motion-aligned cues from previous frames during latent denoising. This is what keeps the output temporally stable.
+3. **Temporal Processor Module (TPM)** -- A lightweight decoder add-on that enhances fine detail while preserving coherence across frames.
 
----
+On Mac, the pipeline uses attention slicing (reduces memory ~40%) and VAE slicing (processes the decoder in chunks) to fit within unified memory constraints.
 
-## Expected Performance
+## Features
+
+| What | Detail |
+|------|--------|
+| **Device auto-detection** | MPS on Mac, CUDA on NVIDIA, CPU fallback |
+| **Attention slicing** | 40% memory reduction on unified memory |
+| **VAE slicing** | Processes decoder in chunks for large frames |
+| **4-step inference** | Distilled from 50 steps with minimal quality loss |
+| **Temporal coherence** | No flicker between consecutive frames |
+| **Causal architecture** | No future-frame dependency, works for streaming |
+| **TensorRT support** | Optional acceleration on NVIDIA GPUs |
+| **Auto model download** | Weights fetched from Hugging Face on first run |
+
+## Performance
 
 | Device | Chip | RAM | 720p Frame Time | Notes |
 |--------|------|-----|-----------------|-------|
@@ -147,44 +134,15 @@ python inference.py \
 | NVIDIA | RTX 4090 | 24GB | 0.328s | Original benchmark |
 | NVIDIA | RTX 3080 | 10GB | ~0.5-0.8s | With xFormers |
 
----
+### Troubleshooting MPS
 
-## Troubleshooting
+**Out of memory:** Set `PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0` before running inference, close other apps, or process at 540p instead of 720p.
 
-### MPS Memory Issues
-
-If you encounter memory errors on Mac:
-
-1. **Reduce resolution** - Process at 540p instead of 720p
-2. **Close other apps** - Free up unified memory
-3. **Use CPU fallback** - `--device cpu` (slower but stable)
-
-### "MPS backend out of memory"
-
-```bash
-# Set environment variable to enable memory fallback
-PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0 python inference.py ...
-```
-
-### Unsupported Operations
-
-Some PyTorch operations may not be supported on MPS. The script will automatically fall back to CPU for those operations. You can enable explicit fallback:
-
-```bash
-PYTORCH_ENABLE_MPS_FALLBACK=1 python inference.py ...
-```
-
----
-
-## Pretrained Models
-
-Pretrained models are available on [Hugging Face](https://huggingface.co/Jamichsu/Stream-DiffVSR). No manual download required - the inference script automatically fetches them.
-
----
+**Unsupported operations:** Set `PYTORCH_ENABLE_MPS_FALLBACK=1` to let PyTorch fall back to CPU for any MPS-unsupported ops.
 
 ## Citation
 
-If you find this work useful, please cite the original paper:
+If you use this work, cite the original paper:
 
 ```bibtex
 @article{shiu2025stream,
@@ -195,16 +153,23 @@ If you find this work useful, please cite the original paper:
 }
 ```
 
----
+## Contributing
 
-## Acknowledgements
-
-- Original implementation by [jamichss](https://github.com/jamichss/Stream-DiffVSR)
-- Mac/MPS optimization by [199 Biotechnologies](https://github.com/199-biotechnologies)
-- Built on [HuggingFace Diffusers](https://github.com/huggingface/diffusers), [StreamDiffusion](https://github.com/cumulo-autumn/StreamDiffusion), [StableVSR](https://github.com/claudiom4sir/StableVSR), and [TAESD](https://github.com/madebyollin/taesd)
-
----
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## License
 
-Apache-2.0
+Apache 2.0. See [LICENSE](LICENSE) for the full text.
+
+Original implementation by [jamichss](https://github.com/jamichss/Stream-DiffVSR). Built on [HuggingFace Diffusers](https://github.com/huggingface/diffusers), [StreamDiffusion](https://github.com/cumulo-autumn/StreamDiffusion), [StableVSR](https://github.com/claudiom4sir/StableVSR), and [TAESD](https://github.com/madebyollin/taesd).
+
+---
+
+<div align="center">
+
+Built by [Boris Djordjevic](https://github.com/longevityboris) at [199 Biotechnologies](https://github.com/199-biotechnologies) | [Paperfoot AI](https://paperfoot.ai)
+
+[![Star this repo](https://img.shields.io/github/stars/199-biotechnologies/stream-diffvsr?style=for-the-badge&logo=github&label=%E2%AD%90%20Star%20this%20repo&color=yellow)](https://github.com/199-biotechnologies/stream-diffvsr/stargazers)
+[![Follow @longevityboris](https://img.shields.io/badge/Follow_%40longevityboris-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/longevityboris)
+
+</div>
